@@ -77,31 +77,6 @@ The application implements a comprehensive REST API with integrated health check
 - Comprehensive health check endpoints for Kubernetes integration
 - Structured error handling and logging
 
-### Render deployment
-
-The `render.yaml` Blueprint provisions a free Docker web service. To deploy:
-
-1. Create a free PostgreSQL project on [Neon](https://neon.com/) and copy its
-   pooled connection string from the **Connect** dialog.
-2. Push the Blueprint and application changes to GitHub, sign in to Render,
-   and create a Blueprint from this repository.
-3. When prompted, enter the Neon connection string as `DATABASE_URL` in Render.
-   It contains a password; do not commit it or share it publicly.
-
-Render assigns the web service a public `onrender.com` address. This deploys
-the application, not the Kubernetes, Argo CD, or monitoring infrastructure,
-and does not migrate data from the existing database.
-
-The user API has no authentication: anyone with the public URL can create and
-read user records, including email addresses. Do not store sensitive data in it.
-Free Render services sleep after 15 minutes of inactivity. Neon's free database
-has no fixed expiry, but pauses when idle and has storage and monthly usage
-limits; reaching a compute or transfer limit suspends it until the next billing
-period. Render may charge for usage beyond included bandwidth or build limits
-when a payment method is present. See [Render's free tier limits](https://render.com/docs/free)
-and [Neon's free plan limits](https://neon.com/faqs/free-plan-limits-and-quotas).
-Existing AWS resources continue to incur charges until separately removed.
-
 ### Database Layer (PostgreSQL)
 
 **Location**: `k8s/01-postgres-statefulset.yaml`
