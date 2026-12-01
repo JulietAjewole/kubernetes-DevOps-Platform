@@ -1,0 +1,188 @@
+---
+# Argo CD Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argocd
+  labels:
+    app: argocd
+
+---
+# Argo CD AppProject with restricted permissions
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: devops-platform
+  namespace: argocd
+spec:
+  # Only allow this repository
+  sourceRepos:
+  - 'https://github.com/your-org/k8s-devops-platform'
+  
+  # Only allow deployments to devops-platform namespace
+  destinations:
+  - namespace: 'devops-platform'
+    server: https://kubernetes.default.svc
+  
+  # Restrict which resources can be managed
+  namespaceResourceBlacklist:
+  - group: ''
+    kind: ResourceQuota
+  - group: ''
+    kind: LimitRange
+  - group: 'rbac.authorization.k8s.io'
+    kind: 'ClusterRole'
+  - group: 'rbac.authorization.k8s.io'
+    kind: 'ClusterRoleBinding'
+
+---
+# Argo CD Application CRD for deploying our app
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: k8s-devops-platform
+  namespace: argocd
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: devops-platform
+  
+  source:
+    repoURL: https://github.com/your-org/k8s-devops-platform
+    targetRevision: main
+    path: k8s
+  
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: devops-platform
+  
+  syncPolicy:
+    automated:
+      prune: true        # Delete resources not in Git
+      selfHeal: true     # Re-sync if cluster diverges
+      allowEmpty: false  # Don't allow empty sync
+    
+    syncOptions:
+    - CreateNamespace=true
+    - PrunePropagationPolicy=foreground
+    - PruneLast=true
+    
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+---
+# ServiceAccount for Argo CD application controller
+# This account is used to apply resources to the cluster
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argocd-app-controller
+  namespace: argocd
+
+---
+# RBAC Role for Argo CD application deployment
+# Grants minimal permissions to deploy our application
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argocd-app-controller
+  namespace: devops-platform
+rules:
+# Deployments
+- apiGroups: ["apps"]
+  resources: ["deployments", "deployments/scale", "deployments/status"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+# StatefulSets
+- apiGroups: ["apps"]
+  resources: ["statefulsets", "statefulsets/scale", "statefulsets/status"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+# Services
+- apiGroups: [""]
+  resources: ["services"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+# ConfigMaps
+- apiGroups: [""]
+  resources: ["configmaps"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+# Secrets
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+# ServiceAccounts
+- apiGroups: [""]
+  resources: ["serviceaccounts"]
+  verbs: ["get", "list", "watch"]
+
+# Ingress
+- apiGroups: ["networking.k8s.io"]
+  resources: ["ingresses"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+# PersistentVolumeClaims
+- apiGroups: [""]
+  resources: ["persistentvolumeclaims"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+# Pod Disruption Budgets
+- apiGroups: ["policy"]
+  resources: ["poddisruptionbudgets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argocd-app-controller
+  namespace: devops-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: argocd-app-controller
+subjects:
+- kind: ServiceAccount
+  name: argocd-app-controller
+  namespace: argocd
+
+---
+# RBAC Role for application pods to use secrets
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: app-reader
+  namespace: devops-platform
+rules:
+# Read secrets (for database credentials)
+- apiGroups: [""]
+  resources: ["secrets"]
+  resourceNames: ["postgres-credentials"]
+  verbs: ["get"]
+
+# Read configmaps (for app configuration)
+- apiGroups: [""]
+  resources: ["configmaps"]
+  resourceNames: ["app-config"]
+  verbs: ["get"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: app-reader
+  namespace: devops-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: app-reader
+subjects:
+- kind: ServiceAccount
+  name: app
+  namespace: devops-platform

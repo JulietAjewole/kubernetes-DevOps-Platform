@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A Kubernetes DevOps platform built for resilient, observable applications.">
+  <title>Kubernetes DevOps Platform</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0D0F12;
+      color: #F8FAFC;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; }
+    .page { max-width: 1160px; margin: auto; padding: 32px 32px 48px; }
+    header { display: flex; align-items: center; gap: 12px; color: #94A3B8; font-size: 0.9rem; font-weight: 700; letter-spacing: 0.04em; }
+    .mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #E2B86B; color: #0D0F12; font-size: 1.05rem; }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 360px); gap: 64px; align-items: center; padding: 94px 0 70px; }
+    .eyebrow { color: #E2B86B; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; }
+    h1 { margin: 18px 0 24px; color: #F8FAFC; font-size: clamp(2.8rem, 6vw, 5rem); line-height: 1.06; letter-spacing: -0.055em; }
+    .intro { max-width: 560px; color: #94A3B8; font-size: 1.1rem; line-height: 1.75; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+    .button { display: inline-block; padding: 14px 20px; border: 1px solid #665A47; border-radius: 9px; color: #F8FAFC; font-weight: 700; text-decoration: none; }
+    .button.primary { border-color: #E2B86B; background: #E2B86B; color: #0D0F12; }
+    .button:hover { filter: brightness(1.1); }
+    .button:focus-visible { outline: 3px solid #E2B86B; outline-offset: 4px; }
+    .portrait { margin: 0; }
+    .portrait img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: center; border-radius: 20px; }
+    .portrait figcaption { margin-top: 18px; color: #FFFFFF; font-size: 0.95rem; line-height: 1.5; }
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; border-top: 1px solid #403A31; padding-top: 32px; }
+    .features h2 { margin: 0 0 8px; font-size: 1rem; }
+    .features p { margin: 0; color: #94A3B8; font-size: 0.9rem; line-height: 1.6; }
+    @media (max-width: 700px) {
+      .page { padding: 24px; }
+      main { grid-template-columns: 1fr; gap: 40px; padding: 64px 0 48px; }
+      .portrait { max-width: 360px; }
+      .features { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header><span class="mark" aria-hidden="true">K</span><span>K8S DEVOPS PLATFORM</span></header>
+    <main>
+      <section>
+        <div class="eyebrow">Built for Kubernetes</div>
+        <h1>Building resilient applications.</h1>
+        <p class="intro">A DevOps platform bringing together a Python API, Kubernetes, and observability to support reliable application delivery.</p>
+        <div class="actions">
+          <a class="button primary" href="/docs">Explore the API</a>
+          <a class="button" href="/health/ready">Check readiness</a>
+        </div>
+      </section>
+      <figure class="portrait">
+        <img src="/static/developer.jpg" alt="Portrait of Ajewole Juliet Modupe">
+        <figcaption>Developed by: Ajewole Juliet Modupe</figcaption>
+      </figure>
+    </main>
+    <section class="features" aria-label="Platform features">
+      <div><h2>Python API</h2><p>Explore the application endpoints and interactive API documentation.</p></div>
+      <div><h2>Kubernetes</h2><p>Containerized services with health checks and rolling deployments.</p></div>
+      <div><h2>Observability</h2><p>Application metrics and health endpoints provide operational visibility.</p></div>
+    </section>
+  </div>
+</body>
+</html>

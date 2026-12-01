@@ -1,0 +1,174 @@
+---
+# Namespace for cert-manager (needs to be installed separately)
+# kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+  labels:
+    app: cert-manager
+
+---
+# ClusterIssuer for Let's Encrypt (staging environment)
+# For production, create a separate issuer with letsencrypt-prod
+# Note: cert-manager must be installed first
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: admin@example.com  # Change this
+    privateKeySecretRef:
+      name: letsencrypt-staging
+    solvers:
+    - http01:
+        ingress:
+          class: nginx
+
+---
+# ClusterIssuer for Let's Encrypt (production)
+# Note: Use with caution - there are rate limits!
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: admin@example.com  # Change this
+    privateKeySecretRef:
+      name: letsencrypt-prod
+    solvers:
+    - http01:
+        ingress:
+          class: nginx
+
+---
+# Ingress for application routing and TLS
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app-ingress
+  namespace: devops-platform
+  annotations:
+    # Ingress class
+    kubernetes.io/ingress.class: nginx
+    
+    # TLS certificate management with cert-manager
+    # Use letsencrypt-staging for testing, letsencrypt-prod for production
+    cert-manager.io/cluster-issuer: "letsencrypt-staging"
+    
+    # Security headers - HSTS
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/hsts: "true"
+    nginx.ingress.kubernetes.io/hsts-max-age: "31536000"
+    nginx.ingress.kubernetes.io/hsts-include-subdomains: "true"
+    
+    # Rate limiting
+    nginx.ingress.kubernetes.io/limit-rps: "10"
+    nginx.ingress.kubernetes.io/limit-connections: "5"
+    
+    # Security: Restrict CORS to specific origin, not *
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "http://localhost:3000,http://app.local"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range"
+    nginx.ingress.kubernetes.io/cors-max-age: "1728000"
+    
+spec:
+  tls:
+  - hosts:
+    - app.local
+    - prometheus.local
+    - grafana.local
+    secretName: app-tls-cert
+  
+  rules:
+  # Application API
+  - host: app.local
+    http:
+      paths:
+      # Health check endpoints (always allow)
+      - path: /health
+        pathType: Prefix
+        backend:
+          service:
+            name: app
+            port:
+              number: 8000
+      
+      # API endpoints
+      - path: /users
+        pathType: Prefix
+        backend:
+          service:
+            name: app
+            port:
+              number: 8000
+      
+      - path: /info
+        pathType: Prefix
+        backend:
+          service:
+            name: app
+            port:
+              number: 8000
+      
+      - path: /database
+        pathType: Prefix
+        backend:
+          service:
+            name: app
+            port:
+              number: 8000
+      
+      # Metrics endpoint (should be restricted in production)
+      # For security, you might want to restrict this to specific IPs
+      - path: /metrics
+        pathType: Prefix
+        backend:
+          service:
+            name: app
+            port:
+              number: 8000
+  
+  # Prometheus dashboard
+  - host: prometheus.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: prometheus
+            port:
+              number: 9090
+  
+  # Grafana dashboard
+  - host: grafana.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: grafana
+            port:
+              number: 3000
+
+---
+# Note: For local development without cert-manager, manually create a self-signed certificate:
+#
+# To generate a self-signed TLS certificate:
+# openssl req -x509 -newkey rsa:4096 -keyout tls.key -out tls.crt -days 365 -nodes
+#
+# Then create the secret:
+# kubectl create secret tls app-tls-cert \
+#   --cert=tls.crt \
+#   --key=tls.key \
+#   -n devops-platform
+#
+# Or use cert-manager automatically with the ClusterIssuer above.

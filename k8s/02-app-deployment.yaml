@@ -1,0 +1,233 @@
+---
+# Application Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+  namespace: devops-platform
+  labels:
+    app: k8s-devops-platform
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8000"
+    prometheus.io/path: "/metrics"
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8000
+    targetPort: 8000
+    protocol: TCP
+    name: http
+  selector:
+    app: k8s-devops-platform
+
+---
+# Application Deployment with zero-downtime deployment configuration
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: devops-platform
+  labels:
+    app: k8s-devops-platform
+spec:
+  # Replicas for high availability
+  replicas: 3
+  
+  # Strategy for zero-downtime deployments
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1          # Maximum 1 pod above desired replicas (gradual rollout)
+      maxUnavailable: 0    # No pods can be unavailable (ensures continuous service)
+  
+  # Minimum 30 seconds between pod replacements
+  minReadySeconds: 30
+  
+  # Revision history for rollback
+  revisionHistoryLimit: 10
+  
+  # Pod disruption budget for safety during maintenance
+  selector:
+    matchLabels:
+      app: k8s-devops-platform
+  
+  template:
+    metadata:
+      labels:
+        app: k8s-devops-platform
+        version: v1
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    
+    spec:
+      # Graceful shutdown
+      terminationGracePeriodSeconds: 30
+      
+      # Pod Anti-affinity for distribution across nodes
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - k8s-devops-platform
+              topologyKey: kubernetes.io/hostname
+      
+      # Service account
+      serviceAccountName: app
+      
+      # Security context
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      
+      containers:
+      - name: app
+        image: k8s-devops-platform:latest
+        imagePullPolicy: IfNotPresent
+        
+        ports:
+        - name: http
+          containerPort: 8000
+          protocol: TCP
+        
+        # Environment variables from ConfigMap and Secrets
+        env:
+        - name: ENVIRONMENT
+          valueFrom:
+            configMapKeyRef:
+              name: app-config
+              key: ENVIRONMENT
+        - name: APP_VERSION
+          valueFrom:
+            configMapKeyRef:
+              name: app-config
+              key: APP_VERSION
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: app-config
+              key: LOG_LEVEL
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: postgres-credentials
+              key: username
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: postgres-credentials
+              key: password
+        - name: DB_HOST
+          valueFrom:
+            secretKeyRef:
+              name: postgres-credentials
+              key: host
+        - name: DB_PORT
+          valueFrom:
+            secretKeyRef:
+              name: postgres-credentials
+              key: port
+        - name: DB_NAME
+          valueFrom:
+            secretKeyRef:
+              name: postgres-credentials
+              key: database
+        - name: DATABASE_URL
+          value: postgresql+psycopg://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)
+        
+        # Resource requests and limits (critical for pod scheduling)
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        
+        # Readiness probe: pod removed from load balancer if failing
+        # Controls when pod receives traffic
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: http
+            scheme: HTTP
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          successThreshold: 1
+          failureThreshold: 3
+        
+        # Liveness probe: pod restarted if failing
+        # Recovers from deadlocks and hung processes
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: http
+            scheme: HTTP
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        
+        # Startup probe: pod given extra time to initialize
+        # Avoids premature restart during startup
+        startupProbe:
+          httpGet:
+            path: /info
+            port: http
+            scheme: HTTP
+          initialDelaySeconds: 5
+          periodSeconds: 2
+          timeoutSeconds: 2
+          failureThreshold: 30
+        
+        # Security context for container
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+        
+        # Volume mounts
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      
+      volumes:
+      - name: tmp
+        emptyDir: {}
+
+---
+# ServiceAccount for the application
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: app
+  namespace: devops-platform
+  labels:
+    app: k8s-devops-platform
+
+---
+# PodDisruptionBudget to maintain availability during maintenance
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: app-pdb
+  namespace: devops-platform
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: k8s-devops-platform
